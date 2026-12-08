@@ -10,7 +10,7 @@ const h = React.createElement, Fragment = React.Fragment;
 const { useState, useEffect, useRef } = React;
 const calc = DS.calc;
 const NB = ' ';
-const APP_VERSION = '3.0.1';
+const APP_VERSION = '3.0.2';
 
 /* 1RM estimé : charge × reps × 0,0333 + charge, et 1 rep = la charge (feuille PR de l'Excel). */
 calc.e1rm = (w, r) => (r <= 1 ? w : w * r * 0.0333 + w);
