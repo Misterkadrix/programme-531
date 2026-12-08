@@ -1,15 +1,44 @@
 # Programme 5/3/1
 
-Application web autonome pour suivre le programme **5/3/1 Beginners** (3 jours),
-avec assistance, blessures, supersets, records et partage.
+Application web pour suivre le programme **5/3/1 Beginners** (3 jours par
+semaine) : séance du jour avec les charges et les disques, minuteur de repos,
+assistance, blessures, records, plusieurs athlètes. Elle s'installe sur
+l'écran d'accueil du téléphone et marche hors ligne.
 
-- `index.html` : l'application (déployable telle quelle).
-- `programme-531.html` : copie de travail / sauvegarde.
-- `config.js` : configuration Supabase.
-- `supabase.js` : client cloud (auth, sync, partage).
-- `supabase/schema.sql` : schéma de base de données.
-- `manifest.webmanifest`, `sw.js`, `icon.svg` : installation PWA et hors-ligne.
+En ligne : <https://misterkadrix.github.io/programme-531/>
+
+- `index.html` : la page (charge les fichiers ci-dessous, sans étape de build).
+- `app.js` : l'application (React 18, sans JSX) ; `app.css` : ses compléments.
+- `design/` : le système de design « 5/3/1 Beginners » (composants, styles,
+  jetons). `design/bundle.js` expose `window.Programme531`.
+- `vendor/` : React 18.3.1 et ReactDOM (licence MIT) ; `fonts/` : Barlow et
+  Barlow Condensed (licence OFL). Tout est servi depuis le site, sans CDN.
+- `manifest.webmanifest`, `sw.js`, `icon*.png`, `icon.svg` : installation et
+  hors ligne.
+- `config.js`, `supabase.js`, `supabase/schema.sql` : compte et partage
+  (facultatifs, désactivés tant que `config.js` est vide).
 - `netlify.toml`, `.github/workflows/pages.yml` : déploiement.
+
+## Écrans
+
+- **Séance** (ouvert par défaut) : la séance du jour, une série par ligne, la
+  charge en grand, les disques par côté d'une barre de 20 kg, une case par
+  série. Cocher une série lance le minuteur (réglable). La série max (5+, 3+,
+  1+) note les reps faites et affiche le 1RM estimé ; elle s'ajoute aux
+  records. Puis l'assistance du jour avec le compteur de reps par famille.
+- **Cycle** : les 3 semaines et la décharge facultative ; toucher un jour
+  l'ouvre dans Séance. « Fin de cycle » montre les nouvelles charges de base
+  avant de valider (annulable).
+- **Records** : 1RM estimé par mouvement, meilleures charges de 1 à 15 reps,
+  ajout à la main, historique.
+- **Réglages** : 1RM et charge de base, arrondi, progression, durées de repos,
+  blessures, variantes.
+- **Menu** (⋯) : athlètes, partage, compte, sauvegarde et chargement d'un
+  fichier, impression, thème.
+
+Les données restent dans le navigateur (`localStorage`, clé
+`programme531.v1`, même format que la version 2, avec en plus les séries
+cochées, le jour en cours et les durées de repos).
 
 ## Règles de calcul (intangibles)
 
@@ -31,10 +60,8 @@ transmettre les mêmes données.
 
 ## Utilisation locale
 
-L'app fonctionne sans serveur et sans cloud : ouvre `index.html` dans un
-navigateur. Les données sont dans `localStorage`.
-
-Pour tester le cloud et le service worker, sers le dossier en HTTP :
+L'app fonctionne sans cloud. Pour la tester avec le service worker, sers le
+dossier en HTTP :
 
 ```bash
 python3 -m http.server 8000
@@ -96,9 +123,11 @@ depuis le bouton « Révoquer » du dialogue de partage, ou depuis Supabase
 
 ## Notes
 
-- Le badge `v2.0` dans l'en-tête confirme que tu utilises la version avec
-  supersets, comptes et partage.
-- Le service worker met en cache l'app ; pour forcer une mise à jour, change la
-  version `CACHE` dans `sw.js`.
+- La version est affichée en bas de l'écran Réglages (`APP_VERSION` dans
+  `app.js`).
+- Le service worker garde l'app en cache et la met à jour en arrière-plan :
+  à chaque publication, change `CACHE` dans `sw.js` (et `APP_VERSION`) pour
+  que les téléphones prennent la nouvelle version au lancement suivant.
+- `supabase.js` n'est chargé que si `config.js` est rempli.
 - L'import JSON ignore les clés dangereuses (`__proto__`, `constructor`,
   `prototype`).

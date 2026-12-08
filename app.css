@@ -1,0 +1,74 @@
+/* Compléments propres à l'application, au-dessus du système de design (design/bundle.css). */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; overscroll-behavior: none; }
+body { background: var(--bg); }
+#app { height: 100%; }
+
+/* Barre d'état du téléphone (app installée, iPhone à encoche). */
+.p5-shell { padding-top: env(safe-area-inset-top); }
+
+/* Variante sans barre : pas de détail des disques. */
+.app-noplates .p5-plates { display: none; }
+
+/* Cartes de mouvement */
+.app-move__note { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; }
+.app-move__note svg { flex: none; margin-top: 3px; }
+.app-move--off { opacity: 1; }
+.app-move--off .p5-move__name { color: var(--ink-muted); }
+.app-move__foot { display: flex; justify-content: flex-start; padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.app-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Fin de séance */
+.app-done { gap: var(--space-3); }
+.app-done__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+
+.app-empty { display: flex; gap: var(--space-2); align-items: flex-start; }
+.app-empty svg { flex: none; margin-top: 3px; }
+.app-pad { padding: 0 var(--space-4); }
+.app-inline { display: inline-flex; align-items: center; gap: var(--space-2); }
+.app-input-wide { width: 100%; }
+.app-sheet__tag { margin: 0 0 var(--space-3); }
+.app-orm__reset { grid-column: 1 / -1; }
+.app-version { margin-top: var(--space-2); }
+
+/* Message bref en haut de l'écran */
+.app-toast {
+  position: fixed; z-index: 40; left: 50%; top: calc(env(safe-area-inset-top) + var(--space-3)); transform: translateX(-50%);
+  width: min(560px, calc(100% - 2 * var(--space-4)));
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-md);
+  background: var(--surface-raised); color: var(--ink); border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  font-size: 15px; line-height: 20px; font-weight: 500;
+  animation: app-toast-in 160ms ease-out;
+}
+.app-toast > span { flex: 1 1 auto; }
+.app-toast__btn {
+  flex: none; min-height: var(--tap-min); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--accent-text); font: inherit; font-weight: 700; cursor: pointer;
+}
+.app-toast__btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@keyframes app-toast-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .app-toast { animation: none; } }
+
+/* Impression : seulement le programme, en noir sur blanc */
+.app-print { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  html, body { height: auto; background: #fff; color: #000; }
+  #app > .p5-shell { display: none !important; }
+  .app-toast { display: none; }
+  .app-print { display: block; font-family: var(--font-sans); font-size: 11pt; line-height: 1.4; color: #000; }
+  .app-print h1 { font-size: 18pt; margin: 0 0 4pt; }
+  .app-print h2 { font-size: 13pt; margin: 12pt 0 4pt; border-bottom: 1px solid #000; }
+  .app-print h3 { font-size: 11pt; margin: 6pt 0 2pt; }
+  .app-print h4 { font-size: 10.5pt; margin: 4pt 0 0; }
+  .app-print p { margin: 0 0 3pt; }
+  .app-print table { border-collapse: collapse; margin: 6pt 0; }
+  .app-print th, .app-print td { border: 1px solid #999; padding: 2pt 6pt; text-align: left; }
+  .app-print__day { break-inside: avoid; }
+}
+
+/* Choix défilants (records, bibliothèque) : les options gardent leur largeur. */
+.p5-seg--scroll .p5-seg__opt { flex-shrink: 0; }
+.p5-rec-pick { align-self: flex-start; }

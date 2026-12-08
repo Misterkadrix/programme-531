@@ -1,0 +1,112 @@
+/* Généré depuis design/tokens.json (système de design 5/3/1 Beginners). Ne pas modifier à la main. */
+:root {
+  color-scheme: dark;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-badge: 4px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+  --tap-min: 44px;
+  --tap-check: 56px;
+  --tabbar-height: 64px;
+  --timerbar-height: 72px;
+  --content-max: 720px;
+  --content-wide: 1120px;
+  --font-sans: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  --font-condensed: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --bg: #0f0f11;
+  --surface: #1b1b1f;
+  --surface-raised: #26262b;
+  --line: #2e2e34;
+  --line-strong: #74747f;
+  --ink: #f5f2ef;
+  --ink-muted: #a9a5a1;
+  --accent: #ff7a59;
+  --accent-press: #ff9575;
+  --on-accent: #1c0b05;
+  --accent-text: #ff8a6b;
+  --accent-soft: #3a211b;
+  --positive: #5ccfb5;
+  --positive-soft: #12302a;
+  --caution: #f2c14e;
+  --caution-soft: #332a12;
+  --danger: #ff7b93;
+  --danger-soft: #3a1820;
+  --plate: #3b3b43;
+  --focus-ring: #7fb2ff;
+  --scrim: rgba(0, 0, 0, 0.64);
+  --shadow-sheet: 0 -8px 32px rgba(0, 0, 0, 0.5);
+  --shadow-card: none;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f2ef;
+  --surface: #ffffff;
+  --surface-raised: #efebe6;
+  --line: #e2ded9;
+  --line-strong: #8a857f;
+  --ink: #18181b;
+  --ink-muted: #5e5a56;
+  --accent: #ec5a34;
+  --accent-press: #f0704c;
+  --on-accent: #1c0b05;
+  --accent-text: #b83a18;
+  --accent-soft: #fde6de;
+  --positive: #0c7059;
+  --positive-soft: #dcf2ec;
+  --caution: #8a5a00;
+  --caution-soft: #fbf0d2;
+  --danger: #b3203f;
+  --danger-soft: #fbe3e8;
+  --plate: #ddd7d0;
+  --focus-ring: #1d5fd1;
+  --scrim: rgba(24, 24, 27, 0.42);
+  --shadow-sheet: 0 -8px 32px rgba(24, 24, 27, 0.16);
+  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.06);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] {
+    color-scheme: light;
+    --bg: #f4f2ef;
+    --surface: #ffffff;
+    --surface-raised: #efebe6;
+    --line: #e2ded9;
+    --line-strong: #8a857f;
+    --ink: #18181b;
+    --ink-muted: #5e5a56;
+    --accent: #ec5a34;
+    --accent-press: #f0704c;
+    --on-accent: #1c0b05;
+    --accent-text: #b83a18;
+    --accent-soft: #fde6de;
+    --positive: #0c7059;
+    --positive-soft: #dcf2ec;
+    --caution: #8a5a00;
+    --caution-soft: #fbf0d2;
+    --danger: #b3203f;
+    --danger-soft: #fbe3e8;
+    --plate: #ddd7d0;
+    --focus-ring: #1d5fd1;
+    --scrim: rgba(24, 24, 27, 0.42);
+    --shadow-sheet: 0 -8px 32px rgba(24, 24, 27, 0.16);
+    --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.06);
+  }
+}
+.charge-hero { font-family: var(--font-condensed); font-size: 56px; line-height: 56px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.charge { font-family: var(--font-condensed); font-size: 44px; line-height: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.minuteur { font-family: var(--font-condensed); font-size: 56px; line-height: 56px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chiffre { font-family: var(--font-condensed); font-size: 28px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.titre { font-family: var(--font-sans); font-size: 26px; line-height: 32px; font-weight: 700; }
+.mouvement { font-family: var(--font-sans); font-size: 21px; line-height: 26px; font-weight: 700; }
+.corps-fort { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.corps { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.meta { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 500; }
+.etiquette { font-family: var(--font-sans); font-size: 13px; line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.onglet { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 600; }
