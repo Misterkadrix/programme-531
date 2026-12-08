@@ -10,7 +10,7 @@ const h = React.createElement, Fragment = React.Fragment;
 const { useState, useEffect, useRef } = React;
 const calc = DS.calc;
 const NB = ' ';
-const APP_VERSION = '3.0';
+const APP_VERSION = '3.0.1';
 
 /* 1RM estimé : charge × reps × 0,0333 + charge, et 1 rep = la charge (feuille PR de l'Excel). */
 calc.e1rm = (w, r) => (r <= 1 ? w : w * r * 0.0333 + w);
@@ -339,7 +339,7 @@ function addInjuries(found) {
     else p.injuries.push({ id: uid(), ...f });
   }
   commit();
-  const blocked = LIFTS.map(slotInfo).filter(s => s.kind !== 'skip' && risk(s.stress).lvl === 2).map(s => s.name);
+  const blocked = LIFTS.map(l => slotInfo(l)).filter(s => s.kind !== 'skip' && risk(s.stress).lvl === 2).map(s => s.name);
   const nEx = EXL.filter(e => e.cat !== 'variant' && risk(e.stress).lvl === 2).length;
   UI.toast(found.map(injLabel).join(', ') + ' : ' + (blocked.length ? blocked.join(', ') + (blocked.length > 1 ? ' interdits, ' : ' interdit, ') : '') + plural(nEx, 'exercice interdit', 'exercices interdits'));
 }
@@ -595,17 +595,24 @@ function OrmField(props) {
   const [text, setText] = useState(props.value ? fmt(props.value) : '');
   const focus = useRef(false);
   useEffect(() => { if (!focus.current) setText(props.value ? fmt(props.value) : ''); }, [props.value]);
+  /* Sur une carte de séance, la valeur n'est enregistrée qu'à la fin de la saisie :
+     sinon la carte change dès le 2e chiffre et « 130 » deviendrait « 13 ». */
+  const send = raw => {
+    const n = posNum(String(raw).replace(/\s/g, ''));
+    if (n) props.onChange(n); else if (!String(raw).trim()) props.onChange(null);
+  };
   function change(e) {
-    const raw = e.target.value;
-    setText(raw);
-    const n = posNum(raw.replace(/\s/g, ''));
-    if (n) props.onChange(n); else if (!raw.trim()) props.onChange(null);
+    setText(e.target.value);
+    if (!props.onDone) send(e.target.value);
   }
   return h('div', { className: 'p5-orm' },
     h('label', { className: 'p5-orm__name', htmlFor: id }, props.name, props.sub && h('span', { className: 'p5-orm__sub' }, props.sub)),
     h('div', { className: 'p5-orm__ctrl' },
       h('input', { id, className: 'p5-input p5-input--num', inputMode: 'decimal', autoComplete: 'off', placeholder: '—', value: text, onChange: change,
-        onFocus: () => { focus.current = true; }, onBlur: () => { focus.current = false; setText(props.value ? fmt(props.value) : ''); }, 'aria-describedby': id + '-tm' }),
+        onFocus: () => { focus.current = true; },
+        onBlur: e => { focus.current = false; if (props.onDone) send(e.target.value); else setText(props.value ? fmt(props.value) : ''); },
+        onKeyDown: e => { if (e.key === 'Enter') e.target.blur(); },
+        enterKeyHint: 'done', 'aria-describedby': id + '-tm' }),
       h('span', { className: 'p5-orm__unit' }, 'kg 1RM')),
     h('div', { className: 'p5-orm__tm', id: id + '-tm' },
       h('span', { className: 'p5-orm__tmlbl' }, 'Charge de base'),
@@ -695,7 +702,10 @@ function MouvementBloque(props) {
   return h('article', { className: 'p5-move', 'aria-label': slot.name },
     head(null),
     h('p', { className: 'p5-note app-move__note' }, 'Entre ton 1RM : toutes les charges en découlent.'),
-    h(OrmField, { name: '1RM', value: slot.rm, tm: null, onChange: v => { if (slot.kind === 'var') cur().varRm[slot.key] = v; else cur().rm[slot.lift] = v; commit(); } }));
+    h(OrmField, { name: '1RM', value: slot.rm, tm: null, onDone: true, onChange: v => {
+      if (v && fix(calc.tm(v, cur().rounding)) <= 0) { UI.toast('1RM trop faible pour calculer les charges'); return; }
+      if (slot.kind === 'var') cur().varRm[slot.key] = v; else cur().rm[slot.lift] = v; commit();
+    } }));
 }
 
 function nextSetText(plan, st) {
