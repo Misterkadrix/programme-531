@@ -1,0 +1,6 @@
+# Données personnelles et copies locales : jamais dans le dépôt
+*.xlsx
+programme-531.html
+programme-531.backup.html
+.DS_Store
+node_modules/
