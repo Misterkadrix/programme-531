@@ -55,7 +55,7 @@ create policy "shares owner" on public.shares
 
 -- Mise à jour automatique de updated_at
 create or replace function public.touch_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   new.updated_at = now();
   return new;
@@ -73,7 +73,7 @@ language sql
 security definer
 set search_path = public
 as $$
-  select s.name, s.snapshot, coalesce(pr.display_name, 'Un athlète')
+  select s.name, s.snapshot, coalesce(pr.display_name, 'un athlète')
   from public.shares s
   left join public.profiles pr on pr.id = s.owner_id
   where s.token = p_token
@@ -83,12 +83,13 @@ $$;
 revoke all on function public.get_shared_program(text) from public;
 grant execute on function public.get_shared_program(text) to anon, authenticated;
 
--- Création automatique du profil public à l'inscription
+-- Création automatique du profil public à l'inscription.
+-- Le nom affiché sur les partages n'est pas tiré de l'adresse e-mail.
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into public.profiles (id, display_name)
-  values (new.id, coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)))
+  values (new.id, new.raw_user_meta_data->>'full_name')
   on conflict (id) do nothing;
   return new;
 end;
@@ -97,3 +98,8 @@ $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- Droits d'accès par l'API (les politiques RLS ci-dessus restent appliquées)
+grant select, insert, update, delete on public.athletes to authenticated;
+grant select, insert, update, delete on public.shares to authenticated;
+grant select, insert, update on public.profiles to authenticated;

@@ -34,14 +34,16 @@ const Cloud = {
     if (!enabled) return;
     const { data } = await sb.auth.getSession();
     currentUser = data.session?.user || null;
-    sb.auth.onAuthStateChange((_event, session) => {
+    sb.auth.onAuthStateChange((event, session) => {
       currentUser = session?.user || null;
-      listeners.forEach(fn => { try { fn(currentUser); } catch (e) { console.warn(e); } });
+      listeners.forEach(fn => { try { fn(currentUser, event); } catch (e) { console.warn(e); } });
     });
   },
 
   onChange(fn) { listeners.add(fn); },
 
+  // Envoie un e-mail avec un code à 6 chiffres (et un lien, utile sur ordinateur).
+  // Sur iPhone, le lien ouvrirait Safari et non l'app installée : on entre le code.
   async signIn(email) {
     const { error } = await sb.auth.signInWithOtp({
       email,
@@ -50,13 +52,20 @@ const Cloud = {
     if (error) throw error;
   },
 
+  async verify(email, code) {
+    const { data, error } = await sb.auth.verifyOtp({ email, token: code, type: 'email' });
+    if (error) throw error;
+    currentUser = data.user || data.session?.user || currentUser;
+    return currentUser;
+  },
+
   async signOut() {
     await sb.auth.signOut();
     currentUser = null;
   },
 
   async pull() {
-    const { data, error } = await sb.from('athletes').select('*');
+    const { data, error } = await sb.from('athletes').select('client_id, data, updated_at');
     if (error) throw error;
     return data || [];
   },

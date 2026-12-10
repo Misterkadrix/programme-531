@@ -10,7 +10,7 @@ const h = React.createElement, Fragment = React.Fragment;
 const { useState, useEffect, useRef } = React;
 const calc = DS.calc;
 const NB = ' ';
-const APP_VERSION = '3.0.2';
+const APP_VERSION = '3.1.0';
 
 /* 1RM estimé : charge × reps × 0,0333 + charge, et 1 rep = la charge (feuille PR de l'Excel). */
 calc.e1rm = (w, r) => (r <= 1 ? w : w * r * 0.0333 + w);
@@ -266,7 +266,12 @@ function load() {
     const ids = Object.keys(profiles);
     if (!ids.length) return null;
     const theme = ['dark', 'light', 'auto'].includes(s.theme) ? s.theme : 'dark';
-    return { activeId: profiles[s.activeId] ? s.activeId : ids[0], theme, profiles };
+    let sync = null;
+    if (s.sync && typeof s.sync.user === 'string' && s.sync.at && typeof s.sync.at === 'object') {
+      sync = { user: s.sync.user, at: {} };
+      for (const [k, v] of Object.entries(s.sync.at)) if (safeKey(k) && typeof v === 'string') sync.at[k] = v;
+    }
+    return { activeId: profiles[s.activeId] ? s.activeId : ids[0], theme, profiles, sync };
   } catch (e) { return null; }
 }
 let state = load() || initState();
@@ -1202,13 +1207,13 @@ function MenuSheet() {
           if (Object.keys(state.profiles).length < 2) { UI.toast('Il faut garder au moins un athlète'); return; }
           if (!await UI.ask({ title: 'Supprimer ' + s.name + ' ?', text: 'Son programme, ses blessures et ses records sont effacés de cet appareil.', ok: 'Supprimer', danger: true })) return;
           delete state.profiles[s.id]; state.activeId = Object.keys(state.profiles)[0];
-          if (cloudReady() && Cloud.user) Cloud.remove(s.id).catch(() => {});
+          if (cloudReady() && Cloud.user) { Cloud.remove(s.id).catch(() => {}); delete syncAt()[s.id]; }
           commit(); UI.open({ type: 'menu' });
         } }, 'Supprimer'))),
     h('section', { className: 'p5-menu__sec', 'aria-label': 'Partage et compte' },
       h('h3', { className: 'p5-menu__h etiquette' }, 'Partage et compte'),
       h(DS.ListRow, { icon: 'share', label: 'Partager le programme', sub: 'Lien en lecture seule, révocable', chevron: true, onClick: () => UI.open({ type: 'share' }) }),
-      h(DS.ListRow, { icon: 'mail', label: 'Compte et synchronisation', sub: 'Facultatif · lien de connexion par e-mail', chevron: true, onClick: () => UI.open({ type: 'account' }) })),
+      h(DS.ListRow, { icon: 'mail', label: 'Compte et synchronisation', sub: cloudReady() && Cloud.user ? 'Connecté · ' + (Cloud.user.email || '') : 'Sauvegarde en ligne · code par e-mail', chevron: true, onClick: () => UI.open({ type: 'account' }) })),
     h('section', { className: 'p5-menu__sec', 'aria-label': 'Fichier' },
       h('h3', { className: 'p5-menu__h etiquette' }, 'Fichier'),
       h(DS.ListRow, { icon: 'download', label: 'Sauvegarder dans un fichier', sub: 'Tous les athlètes, pour les garder ou les passer sur un autre appareil', onClick: exportJSON }),
@@ -1252,62 +1257,161 @@ async function importFile(f) {
   } catch (e) { UI.toast('Fichier illisible : ce n\'est pas une sauvegarde de l\'app'); }
 }
 
-let Cloud = null, cloudPushTimer = null, cloudSyncing = false;
+let Cloud = null, cloudPushTimer = null, cloudSyncing = false, cloudUid = null, cloudInitDone = false;
+let cloudStatus = { state: 'idle', at: null };
 let pendingShare = new URLSearchParams(location.search).get('share');
 const cloudReady = () => !!(Cloud && Cloud.enabled);
+const cloudConfigured = () => !!(window.APP_CONFIG && window.APP_CONFIG.SUPABASE_URL && window.APP_CONFIG.SUPABASE_ANON_KEY);
+const timeOf = v => { const t = new Date(v || 0).getTime(); return isNaN(t) ? 0 : t; };
+/* Pour chaque athlète, la date de la version déjà envoyée au compte connecté. */
+function syncAt() {
+  const id = Cloud && Cloud.user ? Cloud.user.id : null;
+  if (!state.sync || state.sync.user !== id) state.sync = { user: id, at: {} };
+  return state.sync.at;
+}
+function setCloudStatus(st) { cloudStatus = { state: st, at: st === 'ok' ? new Date() : cloudStatus.at }; refresh(); }
+/* Athlète jamais rempli (le « Athlète 1 » d'une nouvelle installation). */
+function isPristine(p) {
+  return LIFTS.every(l => !p.rm[l] && !p.bonus[l]) && !p.injuries.length && !Object.keys(p.subs).length && !Object.keys(p.varRm).length
+    && p.days.every(d => ASSIST.every(c => !d[c].length)) && !p.log.length && !Object.keys(p.prManual).length
+    && !Object.keys(p.sessions).length && p.cycle === 1 && p.week === 1 && p.day === 0;
+}
 function scheduleCloudPush() {
   if (!cloudReady() || !Cloud.user) return;
   clearTimeout(cloudPushTimer);
   cloudPushTimer = setTimeout(pushAll, 1500);
 }
 async function pushAll() {
-  if (!cloudReady() || !Cloud.user || cloudSyncing) return;
+  cloudPushTimer = null;
+  if (!cloudReady() || !Cloud.user) return;
+  if (cloudSyncing) { scheduleCloudPush(); return; }
   cloudSyncing = true;
-  try { for (const p of Object.values(state.profiles)) await Cloud.push(p); } catch (e) { console.warn('cloud push', e); }
+  let ok = true;
+  try {
+    const at = syncAt();
+    for (const p of Object.values(state.profiles)) {
+      if (at[p.id] === p.updatedAt) continue;
+      const stamp = p.updatedAt;
+      await Cloud.push(p);
+      at[p.id] = stamp;
+    }
+    saveLocal();
+  } catch (e) { ok = false; console.warn('cloud push', e); }
   cloudSyncing = false;
+  setCloudStatus(ok ? 'ok' : 'erreur');
 }
 async function syncNow(show) {
-  if (!cloudReady() || !Cloud.user || cloudSyncing) return;
+  if (!cloudReady() || !Cloud.user) return;
+  if (cloudSyncing) { if (show) UI.toast('Synchronisation déjà en cours'); return; }
   cloudSyncing = true;
+  setCloudStatus('encours');
+  let ok = true;
   try {
     const rows = await Cloud.pull();
-    const remote = new Map(rows.map(r => [r.client_id, r]));
+    const at = syncAt();
+    const remote = new Map(rows.filter(r => safeKey(r.client_id) && r.data).map(r => [r.client_id, r]));
     let changed = false;
+    // L'athlète vide d'une nouvelle installation laisse la place à ceux du compte.
+    if (remote.size) for (const [id, p] of Object.entries(state.profiles)) {
+      if (!remote.has(id) && !at[id] && isPristine(p)) { delete state.profiles[id]; changed = true; }
+    }
     for (const [id, p] of Object.entries(state.profiles)) {
       const r = remote.get(id);
-      if (!r) { await Cloud.push(p); continue; }
-      const rt = new Date(r.updated_at).getTime(), lt = new Date(p.updatedAt || 0).getTime();
-      if (rt > lt + 1000) { state.profiles[id] = normProfile({ ...r.data, id }); changed = true; }
-      else if (lt > rt + 1000) await Cloud.push(p);
+      if (!r) {
+        // Déjà envoyé, plus sur le compte et pas modifié ici depuis : supprimé sur un autre appareil.
+        if (at[id] && at[id] === p.updatedAt) { delete state.profiles[id]; delete at[id]; changed = true; }
+        else { const stamp = p.updatedAt; await Cloud.push(p); at[id] = stamp; }
+        continue;
+      }
+      const rt = timeOf(r.data.updatedAt) || timeOf(r.updated_at), lt = timeOf(p.updatedAt);
+      if (rt > lt) { state.profiles[id] = normProfile({ ...r.data, id }); at[id] = state.profiles[id].updatedAt; changed = true; }
+      else if (lt > rt) { const stamp = p.updatedAt; await Cloud.push(p); at[id] = stamp; }
+      else at[id] = p.updatedAt;
     }
-    for (const [cid, r] of remote) if (!state.profiles[cid] && safeKey(cid)) { state.profiles[cid] = normProfile({ ...r.data, id: cid }); changed = true; }
-    if (changed) { saveLocal(); refresh(); }
-    if (show) UI.toast('Synchronisé');
-  } catch (e) { console.warn('cloud sync', e); if (show) UI.toast('Synchronisation impossible'); }
+    for (const [cid, r] of remote) {
+      if (state.profiles[cid]) continue;
+      state.profiles[cid] = normProfile({ ...r.data, id: cid });
+      at[cid] = state.profiles[cid].updatedAt;
+      changed = true;
+    }
+    if (!Object.keys(state.profiles).length) { const q = newProfile('Athlète 1'); state.profiles[q.id] = q; }
+    if (!state.profiles[state.activeId]) state.activeId = Object.keys(state.profiles)[0];
+    saveLocal();
+    if (changed) refresh();
+  } catch (e) { ok = false; console.warn('cloud sync', e); }
   cloudSyncing = false;
+  setCloudStatus(ok ? 'ok' : 'erreur');
+  if (show) UI.toast(ok ? 'Synchronisé' : 'Synchronisation impossible : vérifie le réseau');
+}
+/* Retour sur l'app : on récupère les changements faits ailleurs. En quittant : on envoie tout de suite. */
+document.addEventListener('visibilitychange', () => {
+  if (!cloudReady() || !Cloud.user) return;
+  if (document.visibilityState === 'visible') syncNow(false);
+  else if (cloudPushTimer) { clearTimeout(cloudPushTimer); pushAll(); }
+});
+window.addEventListener('online', () => { if (cloudReady() && Cloud.user) syncNow(false); });
+function cloudErrorText(e) {
+  const m = String((e && e.message) || '');
+  if (/signups? not allowed|not allowed for otp|user not found/i.test(m)) return 'Cette adresse n\'a pas de compte.';
+  if (/rate limit|too many|seconds/i.test(m)) return 'Trop de demandes : attends une minute avant de réessayer.';
+  if (/expired|invalid|token/i.test(m)) return 'Code faux ou expiré : demande un nouveau code.';
+  if (/fetch|network|failed/i.test(m)) return 'Pas de réseau : réessaie quand tu es connecté.';
+  return m || 'Erreur inconnue';
 }
 const NO_CLOUD = 'Le compte n\'est pas configuré sur cette installation de l\'app. Elle marche entièrement sans compte. Pour passer tes données sur un autre appareil : Menu, « Sauvegarder dans un fichier », puis « Charger un fichier » sur l\'autre appareil.';
+const NO_NET = 'Pas de réseau pour l\'instant : tes données restent sur cet appareil et se synchroniseront quand le réseau revient.';
 function AccountSheet() {
   const [email, setEmail] = useState('');
-  if (!cloudReady()) return h(Sheet, { title: 'Compte et synchronisation' }, h('p', { className: 'p5-note' }, NO_CLOUD));
-  if (!Cloud.user) {
-    return h(Sheet, { title: 'Se connecter', subtitle: 'Tu reçois un lien de connexion par e-mail, sans mot de passe.' },
-      h(Field, { label: 'E-mail', htmlFor: 'cloud-email' }, h('input', { id: 'cloud-email', type: 'email', autoComplete: 'email', className: 'p5-input app-input-wide', value: email, onChange: e => setEmail(e.target.value) })),
-      h(DS.Button, { variant: 'primary', size: 'lg', block: true, icon: 'mail', className: 'p5-sec__add', onClick: async () => {
-        if (!email.trim()) { UI.toast('Entre ton e-mail'); return; }
-        try { await Cloud.signIn(email.trim()); UI.close(); UI.toast('Lien envoyé : regarde ta boîte mail'); } catch (e) { UI.toast('Connexion impossible : ' + (e.message || '')); }
-      } }, 'Recevoir le lien'));
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState('email');
+  const [busy, setBusy] = useState(false);
+  if (!cloudReady()) return h(Sheet, { title: 'Compte et synchronisation' }, h('p', { className: 'p5-note' }, cloudConfigured() ? NO_NET : NO_CLOUD));
+  async function send() {
+    const m = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { UI.toast('Entre une adresse e-mail valide'); return; }
+    setBusy(true);
+    try { await Cloud.signIn(m); setStep('code'); setCode(''); } catch (e) { UI.toast('Envoi impossible : ' + cloudErrorText(e)); }
+    setBusy(false);
   }
+  async function check() {
+    const c = code.replace(/\D/g, '');
+    if (c.length < 6) { UI.toast('Le code a 6 chiffres'); return; }
+    setBusy(true);
+    try { await Cloud.verify(email.trim(), c); UI.close(); }
+    catch (e) { UI.toast(cloudErrorText(e)); setBusy(false); }
+  }
+  if (!Cloud.user && step === 'code') {
+    return h(Sheet, { title: 'Entre le code', subtitle: 'Envoyé à ' + email.trim() + '. Il arrive en moins d\'une minute ; regarde aussi dans les indésirables.' },
+      h(Field, { label: 'Code à 6 chiffres', htmlFor: 'cloud-code' },
+        h('input', { id: 'cloud-code', className: 'p5-input p5-input--num app-input-wide app-code', inputMode: 'numeric', autoComplete: 'one-time-code', maxLength: 10, autoFocus: true, placeholder: '000000',
+          value: code, onChange: e => setCode(e.target.value), onKeyDown: e => { if (e.key === 'Enter') check(); } })),
+      h(DS.Button, { variant: 'primary', size: 'lg', block: true, className: 'p5-sec__add', disabled: busy, onClick: check }, busy ? 'Vérification…' : 'Se connecter'),
+      h('div', { className: 'p5-chips app-pad-top' },
+        h(DS.Button, { variant: 'ghost', size: 'sm', disabled: busy, onClick: send }, 'Renvoyer un code'),
+        h(DS.Button, { variant: 'ghost', size: 'sm', onClick: () => setStep('email') }, 'Changer d\'adresse')));
+  }
+  if (!Cloud.user) {
+    return h(Sheet, { title: 'Se connecter', subtitle: 'Sans mot de passe : tu reçois un code par e-mail. Tes athlètes sont alors sauvegardés en ligne et retrouvés sur tes autres appareils.' },
+      h(Field, { label: 'E-mail', htmlFor: 'cloud-email' }, h('input', { id: 'cloud-email', type: 'email', autoComplete: 'email', inputMode: 'email', className: 'p5-input app-input-wide', value: email, onChange: e => setEmail(e.target.value), onKeyDown: e => { if (e.key === 'Enter') send(); } })),
+      h(DS.Button, { variant: 'primary', size: 'lg', block: true, icon: 'mail', className: 'p5-sec__add', disabled: busy, onClick: send }, busy ? 'Envoi…' : 'Recevoir le code'));
+  }
+  const st = cloudStatus;
+  const status = st.state === 'encours' ? 'Synchronisation en cours…'
+    : st.state === 'erreur' ? 'Dernier essai raté (réseau ?) : nouvel essai au prochain changement ou au retour sur l\'app.'
+    : st.at ? 'Synchronisé à ' + st.at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '.' : 'Synchronisation au prochain changement.';
   return h(Sheet, { title: 'Compte', subtitle: Cloud.user.email || '' },
-    h('p', { className: 'p5-note' }, 'Tes athlètes se synchronisent tout seuls.'),
-    h('div', { className: 'p5-chips' },
+    h('p', { className: 'p5-note' }, 'Tes athlètes sont sauvegardés en ligne à chaque changement et récupérés quand tu rouvres l\'app. ' + status),
+    h('div', { className: 'p5-chips app-pad-top' },
       h(DS.Button, { icon: 'upload', onClick: () => syncNow(true) }, 'Synchroniser maintenant'),
-      h(DS.Button, { variant: 'ghost', onClick: async () => { await Cloud.signOut(); UI.close(); UI.toast('Déconnecté'); } }, 'Se déconnecter')));
+      h(DS.Button, { variant: 'ghost', onClick: async () => {
+        if (!await UI.ask({ title: 'Se déconnecter ?', text: 'Tes athlètes restent sur cet appareil et en ligne. Ils ne se synchroniseront plus ici jusqu\'à la prochaine connexion.', ok: 'Se déconnecter' })) return;
+        await Cloud.signOut(); state.sync = null; saveLocal(); refresh(); UI.toast('Déconnecté');
+      } }, 'Se déconnecter')));
 }
 function ShareSheet() {
   const [priv, setPriv] = useState(false);
   const [link, setLink] = useState(null);
-  if (!cloudReady()) return h(Sheet, { title: 'Partager le programme' }, h('p', { className: 'p5-note' }, 'Le partage par lien demande un compte. ' + NO_CLOUD));
+  if (!cloudReady()) return h(Sheet, { title: 'Partager le programme' }, h('p', { className: 'p5-note' }, cloudConfigured() ? NO_NET : 'Le partage par lien demande un compte. ' + NO_CLOUD));
   if (!Cloud.user) return h(Sheet, { title: 'Partager le programme' }, h('p', { className: 'p5-note' }, 'Connecte-toi d\'abord : Menu, « Compte et synchronisation ».'));
   return h(Sheet, { title: 'Partager le programme', subtitle: 'Lien en lecture seule. Il ne change pas si tu modifies ton programme.' },
     h(DS.Switch, { label: 'Inclure blessures et records', sub: 'Sinon, seulement les charges et l\'assistance', checked: priv, onChange: setPriv }),
@@ -1347,8 +1451,19 @@ async function loadShare(token) {
 function initCloud() {
   if (!window.Cloud || !window.Cloud.enabled) return;
   Cloud = window.Cloud;
-  Cloud.onChange(async user => { refresh(); if (user) { await syncNow(false); UI.toast('Connecté : ' + (user.email || '')); } });
+  Cloud.onChange(async user => {
+    const id = user ? user.id : null;
+    if (id === cloudUid) return;               // même compte : jeton rafraîchi, retour sur l'onglet
+    const fresh = cloudInitDone && !cloudUid;
+    cloudUid = id;
+    refresh();
+    if (!id) return;
+    await syncNow(false);
+    if (fresh) UI.toast(cloudStatus.state === 'ok' ? 'Connecté : tes athlètes sont sauvegardés en ligne' : 'Connecté, mais la synchronisation a échoué : réessaie dans Compte');
+  });
   Cloud.init().then(async () => {
+    cloudUid = Cloud.user ? Cloud.user.id : null;
+    cloudInitDone = true;
     refresh();
     if (Cloud.user) await syncNow(false);
     if (pendingShare) { const t = pendingShare; pendingShare = null; loadShare(t); }

@@ -72,3 +72,7 @@ body { background: var(--bg); }
 /* Choix défilants (records, bibliothèque) : les options gardent leur largeur. */
 .p5-seg--scroll .p5-seg__opt { flex-shrink: 0; }
 .p5-rec-pick { align-self: flex-start; }
+
+/* Compte : code reçu par e-mail */
+.app-code { font-size: 28px; letter-spacing: 0.3em; text-align: center; }
+.app-pad-top { margin-top: var(--space-3); }
