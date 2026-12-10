@@ -2,7 +2,7 @@
 // Fichiers de l'app : réponse immédiate depuis le cache, mise à jour en arrière-plan.
 // Changer CACHE à chaque version publiée pour que les téléphones récupèrent tout d'un coup.
 // Les appels extérieurs (Supabase, CDN) ne passent pas par ici.
-const CACHE = 'programme531-v3.1.0';
+const CACHE = 'programme531-v3.2.0';
 const ASSETS = [
   './',
   './index.html',

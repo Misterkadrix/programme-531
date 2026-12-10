@@ -10,7 +10,7 @@ const h = React.createElement, Fragment = React.Fragment;
 const { useState, useEffect, useRef } = React;
 const calc = DS.calc;
 const NB = ' ';
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 
 /* 1RM estimé : charge × reps × 0,0333 + charge, et 1 rep = la charge (feuille PR de l'Excel). */
 calc.e1rm = (w, r) => (r <= 1 ? w : w * r * 0.0333 + w);
@@ -21,7 +21,7 @@ const MAIN = {
   squat:    { id: 'squat',    name: 'Squat',                      group: 'lower', stress: { genou: 2, hanche: 1, dos: 1, cheville: 1 } },
   bench:    { id: 'bench',    name: 'Développé couché',           group: 'upper', stress: { epaule: 2, coude: 1, poignet: 1 } },
   deadlift: { id: 'deadlift', name: 'Soulevé de terre',           group: 'lower', stress: { dos: 2, hanche: 1, genou: 1 } },
-  press:    { id: 'press',    name: 'Développé militaire debout', group: 'upper', stress: { epaule: 2, dos: 1, coude: 1, poignet: 1 } },
+  press:    { id: 'press',    name: 'Développé militaire debout', short: 'Développé militaire', group: 'upper', stress: { epaule: 2, dos: 1, coude: 1, poignet: 1 } },
 };
 const DAYS = [['squat', 'bench'], ['deadlift', 'press'], ['bench', 'squat']];
 const WEEKS = calc.WEEKS;
@@ -359,6 +359,20 @@ function slotInfo(lift, p = cur()) {
   }
   return { kind: 'main', lift, key: lift, name: MAIN[lift].name, stress: MAIN[lift].stress, rm: p.rm[lift], bonus: p.bonus[lift] || 0, gear: 'Barre' };
 }
+/* Noms courts pour les listes : « RDL » pour « Soulevé de terre roumain (RDL) ».
+   Une variante prend la place du mouvement qu'elle remplace partout (cycle, records, réglages). */
+const shortName = s => (s.kind === 'var' ? (s.name.match(/\(([^)]+)\)\s*$/)?.[1] || s.name) : MAIN[s.lift].short || MAIN[s.lift].name);
+const lowerFirst = x => (/^[A-ZÀ-Ý][a-zà-ÿ]/.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
+const andList = names => names.map((x, i) => (i ? lowerFirst(x) : x)).join(' et ');
+function dayMoves(d, p = cur()) {
+  const n = DAYS[d].map(l => slotInfo(l, p)).filter(s => s.kind !== 'skip').map(shortName);
+  return n.length ? n.join(' · ') : 'Aucun mouvement principal';
+}
+function groupLabel(g, p = cur()) {
+  const lifts = LIFTS.filter(l => MAIN[l].group === g);
+  const n = lifts.map(l => slotInfo(l, p)).filter(s => s.kind !== 'skip').map(shortName);
+  return andList(n.length ? n : lifts.map(l => MAIN[l].short || MAIN[l].name));
+}
 const tmOf = (s, p = cur()) => (s.rm > 0 ? fix(calc.tm(s.rm, p.rounding) + (s.bonus || 0)) : null);
 const incFor = (lift, p = cur()) => (MAIN[lift].group === 'lower' ? p.inc.lower : p.inc.upper);
 const planFor = (tm, week, p = cur()) => calc.session(tm, week, p.rounding);
@@ -422,9 +436,10 @@ function bestE1rm(p, k, exceptKey) {
   return b == null ? undefined : b;
 }
 function recordKeys(p) {
-  const keys = [...LIFTS];
+  const keys = [];
   const add = k => { if (k && !keys.includes(k) && (MAIN[k] || EX[k])) keys.push(k); };
-  LIFTS.forEach(l => { const s = p.subs[l]; if (s && s.ex !== 'skip') add(s.ex); });
+  LIFTS.forEach(l => { const s = slotInfo(l, p); if (s.kind !== 'skip') add(s.key); });
+  LIFTS.forEach(l => { if (p.log.some(e => e.lift === l) || p.prManual[l]) add(l); });
   p.log.forEach(e => add(e.lift));
   Object.keys(p.prManual).forEach(add);
   return keys;
@@ -740,6 +755,7 @@ function Seance() {
     const ps = cur(), se = ps.sessions[key] || (ps.sessions[key] = { lifts: {}, assist: {} });
     const st = se.lifts[lift] || (se.lifts[lift] = emptyLift());
     st[g][i] = val;
+    if (g === 'w' && val) for (let j = 0; j < i; j++) st.w[j] = true;
     const s = slotInfo(lift), plan = planFor(tmOf(s), w);
     if (g === 'k' && i === 2 && plan.work[2].max) logMaxSet(ps, d, lift, val);
     commit();
@@ -990,7 +1006,7 @@ function Cycle() {
     return 'a-faire';
   };
   const data = weeks.map(w => {
-    const days = [1, 2, 3].map(dn => ({ day: dn, state: dayState(w, dn - 1) }));
+    const days = [1, 2, 3].map(dn => ({ day: dn, state: dayState(w, dn - 1), moves: dayMoves(dn - 1) }));
     if (w < 4 || p.deload) days.forEach(x => { totalN++; if (x.state === 'fait') doneN++; });
     return { week: w, days, current: w === p.week, status: w === p.week ? { kind: 'encours' } : w === 4 ? { kind: 'neutre', text: 'Facultative' } : undefined };
   });
@@ -1036,7 +1052,7 @@ function Records() {
   const sel = keys.includes(lift) ? lift : keys[0];
   const [reps, setReps] = useState(5);
   const [load, setLoad] = useState('');
-  const heroes = keys.filter(k => LIFTS.includes(k) || recordRows(p, k).length);
+  const heroes = keys;
   const log = [...p.log].sort((a, b) => b.date.localeCompare(a.date) || b.cycle - a.cycle || b.week - a.week || b.day - a.day);
   const manual = [];
   for (const [k, rows] of Object.entries(p.prManual)) for (const [r, w] of Object.entries(rows)) manual.push({ k, r: +r, w });
@@ -1101,24 +1117,29 @@ function InjuryEdit(props) {
 
 function Reglages() {
   const p = cur();
-  const varSlots = LIFTS.map(l => slotInfo(l)).filter(s => s.kind === 'var');
   return h('div', { className: 'p5-page' },
     h(DS.ScreenHeader, { eyebrow: 'Réglages de l\'athlète', title: p.name, meta: 'Cycle ' + p.cycle + ' · ' + WEEKS[p.week].name.toLowerCase() + ' · jour ' + (p.day + 1), onMenu: () => UI.open({ type: 'menu' }) }),
     h(Section, { title: '1RM et charge de base', desc: 'La charge de base (TM) vaut 90 % du 1RM, arrondie au pas choisi, plus la progression des cycles. Toutes les charges en découlent.' },
       LIFTS.map(l => {
-        const s = { ...slotInfo(l), ...{ kind: 'main', rm: p.rm[l], bonus: p.bonus[l] || 0 } };
-        return h(OrmField, { key: l, name: MAIN[l].name, sub: p.bonus[l] ? 'Progression ajoutée : ' + (p.bonus[l] > 0 ? '+' : '') + kg(p.bonus[l]) : null, value: p.rm[l], tm: tmOf(s), onChange: v => { cur().rm[l] = v; commit(); } },
+        const sl = slotInfo(l), s = { ...sl, kind: 'main', rm: p.rm[l], bonus: p.bonus[l] || 0 };
+        const prog = p.bonus[l] ? 'Progression ajoutée : ' + (p.bonus[l] > 0 ? '+' : '') + kg(p.bonus[l]) : null;
+        const sub = sl.kind === 'var' ? 'Remplacé par ' + shortName(sl) + ' : gardé pour quand tu reviens au ' + MAIN[l].name.toLowerCase()
+          : sl.kind === 'skip' ? 'Retiré du programme' : prog;
+        const main = h(OrmField, { key: l, name: MAIN[l].name, sub, value: p.rm[l], tm: tmOf(s), onChange: v => { cur().rm[l] = v; commit(); } },
           p.bonus[l] ? h('div', { className: 'app-orm__reset' }, h(DS.Button, { variant: 'ghost', size: 'sm', onClick: () => { cur().bonus[l] = 0; commit(); } }, 'Remettre la progression à zéro')) : null);
-      }),
-      varSlots.map(s => h(OrmField, { key: s.key, name: s.name, sub: 'Remplace le ' + MAIN[s.lift].name.toLowerCase() + (s.bonus ? ' · progression ' + kg(s.bonus) : ''), value: s.rm, tm: tmOf(s), onChange: v => { cur().varRm[s.key] = v; commit(); } }))),
+        if (sl.kind !== 'var') return main;
+        return h(React.Fragment, { key: l },
+          h(OrmField, { key: sl.key, name: sl.name, sub: 'Remplace le ' + MAIN[l].name.toLowerCase() + (sl.bonus ? ' · progression ' + kg(sl.bonus) : ''), value: sl.rm, tm: tmOf(sl), onChange: v => { cur().varRm[sl.key] = v; commit(); } }),
+          main);
+      })),
     h(Section, { title: 'Arrondi des charges', desc: 'Le plus petit écart que tes disques permettent.' },
       h(DS.Segmented, { label: 'Arrondi des charges', block: true, value: String(p.rounding), onChange: v => { cur().rounding = Number(v); commit(); }, options: calc.ROUNDING.map(r => ({ value: String(r), label: fmt(r) })) }),
       h('p', { className: 'p5-sec__unit' }, 'en kg')),
     h(Section, { title: 'Progression par cycle', desc: 'Proposée à chaque « Fin de cycle », modifiable avant de valider.' },
-      h(Field, { label: 'Squat et soulevé de terre' },
-        h(DS.Segmented, { label: 'Progression squat et soulevé de terre', block: true, value: String(p.inc.lower), onChange: v => { cur().inc.lower = Number(v); commit(); }, options: calc.PROGRESSION.lower.map(o => ({ value: String(o), label: '+' + fmt(o) + NB + 'kg' })) })),
-      h(Field, { label: 'Développé couché et développé militaire' },
-        h(DS.Segmented, { label: 'Progression développés', block: true, value: String(p.inc.upper), onChange: v => { cur().inc.upper = Number(v); commit(); }, options: calc.PROGRESSION.upper.map(o => ({ value: String(o), label: '+' + fmt(o) + NB + 'kg' })) }))),
+      h(Field, { label: groupLabel('lower') },
+        h(DS.Segmented, { label: 'Progression ' + lowerFirst(groupLabel('lower')), block: true, value: String(p.inc.lower), onChange: v => { cur().inc.lower = Number(v); commit(); }, options: calc.PROGRESSION.lower.map(o => ({ value: String(o), label: '+' + fmt(o) + NB + 'kg' })) })),
+      h(Field, { label: groupLabel('upper') },
+        h(DS.Segmented, { label: 'Progression ' + lowerFirst(groupLabel('upper')), block: true, value: String(p.inc.upper), onChange: v => { cur().inc.upper = Number(v); commit(); }, options: calc.PROGRESSION.upper.map(o => ({ value: String(o), label: '+' + fmt(o) + NB + 'kg' })) }))),
     h(Section, { title: 'Minuteur de repos', desc: 'Il démarre quand tu coches une série.' },
       [['warmup', 'Échauffement'], ['work', 'Séries de travail'], ['fsl', 'FSL'], ['assistance', 'Assistance']].map(([k, label]) =>
         h(Field, { key: k, label, row: true }, h(DS.Stepper, { size: 'sm', label: 'Repos ' + label, value: p.rest[k], min: 15, max: 600, step: 15, format: calc.mmss, onChange: v => { cur().rest[k] = v; commit(); } })))),

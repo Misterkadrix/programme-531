@@ -651,7 +651,7 @@
         status && h(StatusTag, { kind: status.kind }, status.text)),
       deload && h(Switch, { label: 'Faire la décharge', sub: 'Facultative · 3 séries à 40, 50 et 60 % × 5', checked: p.enabled, defaultChecked: p.defaultEnabled !== undefined ? p.defaultEnabled : true, onChange: function (v) { en[1](v); if (p.onToggle) p.onToggle(v); }, className: 'p5-week__switch' }),
       (!deload || enabled) && days.map(function (d) {
-        var moves = (DAYS[d.day] || []).map(function (k) { return LIFTS[k].name; }).join(' · ');
+        var moves = d.moves != null ? d.moves : (DAYS[d.day] || []).map(function (k) { return LIFTS[k].name; }).join(' · ');
         return h('button', { key: d.day, type: 'button', className: cx('p5-day', 'p5-day--' + d.state, d.state === 'aujourdhui' && 'is-today'), onClick: function () { if (p.onOpenDay) p.onOpenDay(d.day); },
           'aria-label': 'Jour ' + d.day + ', ' + moves + ', ' + DAY_STATE[d.state] },
           h('span', { className: 'p5-day__dot', 'aria-hidden': true }, d.state === 'fait' ? h(Icon, { name: 'check', size: 18, strokeWidth: 3 }) : d.day),
